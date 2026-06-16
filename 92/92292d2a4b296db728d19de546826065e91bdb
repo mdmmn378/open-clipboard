@@ -1,0 +1,23 @@
+install.sh
+  s_c10287bc43b86a::t_2f52a07787bac3 1-100
+.github/workflows/ci.yml
+  s_c10287bc43b86a::t_7be4f45a590ecf 1-41
+.github/workflows/release.yml
+  s_c10287bc43b86a::t_72821d699b2a7d 1-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.7",
+  "base_commit_sha": "9292292d2a4b296db728d19de546826065e91bdb",
+  "prompts": {},
+  "sessions": {
+    "s_c10287bc43b86a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4716b3a-4794-41b4-8bb2-6bbd1747da5a",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Mamunur Rahamn Mamun <mdmmn378@gmail.com>"
+    }
+  }
+}
