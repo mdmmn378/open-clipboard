@@ -7,6 +7,7 @@
 
 mod backend;
 mod cli;
+mod completions;
 mod content;
 mod error;
 mod system;

@@ -44,6 +44,7 @@ fn dispatch(ctx: &Context, args: Vec<String>) -> Result<i32> {
         "remove" | "rm" | "del" => cmd_remove(&ctx.backend, rest),
         "clear" | "wipe" => cmd_clear(ctx),
         "path" | "where" => cmd_path(),
+        "completions" | "completion" => cmd_completions(rest),
         "help" | "-h" | "--help" => {
             print!("{}", help_text());
             Ok(0)
@@ -191,6 +192,15 @@ fn cmd_path() -> Result<i32> {
     Ok(0)
 }
 
+/// `completions <bash|zsh|fish>` — print a completion script to stdout.
+fn cmd_completions(args: Vec<String>) -> Result<i32> {
+    let shell = args
+        .first()
+        .ok_or_else(|| Error::Usage(format!("usage: {NAME} completions <bash|zsh|fish>")))?;
+    print!("{}", crate::completions::script(shell)?);
+    Ok(0)
+}
+
 // ---------------------------------------------------------------------------
 // argument helpers
 // ---------------------------------------------------------------------------
@@ -313,6 +323,7 @@ COMMANDS:
     remove <INDEX>        Remove the entry at INDEX
     clear                 Remove all entries
     path                  Print the storage directory
+    completions <SHELL>   Print a completion script (bash|zsh|fish)
     version               Print version
     help                  Show this help
 

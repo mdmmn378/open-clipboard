@@ -51,6 +51,25 @@ open-clipboard paste     # prints the absolute paths, one per line
 
 Paths are validated and canonicalized to absolute form when copied.
 
+## Shell completions
+
+Generate a completion script for your shell (no extra dependencies — the script
+is emitted by the binary itself):
+
+```sh
+# bash
+open-clipboard completions bash > ~/.local/share/bash-completion/completions/open-clipboard
+
+# zsh  (a dir on your $fpath; create one if needed and add it to ~/.zshrc)
+open-clipboard completions zsh > ~/.zfunc/_open-clipboard
+
+# fish
+open-clipboard completions fish > ~/.config/fish/completions/open-clipboard.fish
+```
+
+Restart the shell (or `source` the file) and tab-completion will suggest
+subcommands, the `--type text|files` and `--index` flags, and shell names.
+
 ## Exit codes
 
 - `0` success
@@ -110,6 +129,7 @@ touching the CLI:
 | `src/backend/file.rs` | File-backed implementation (headless-safe)                |
 | `src/system.rs`       | X11/Wayland bridge (wl-copy/xclip/xsel), display-gated     |
 | `src/cli.rs`          | Argument parsing + command dispatch                       |
+| `src/completions.rs`  | Hand-written bash/zsh/fish completion scripts             |
 | `src/error.rs`        | Shared error type                                         |
 
 **To add full file operations**, extend `ClipKind`/`ClipItem` (the `Files`
