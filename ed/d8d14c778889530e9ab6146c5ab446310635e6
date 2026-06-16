@@ -1,0 +1,49 @@
+src/cli.rs
+  s_c10287bc43b86a::t_948816fd5ed13d 97-99,111-113,119-121,126,130,132,135,182-183
+  s_c10287bc43b86a::t_05ad25c1dea0f4 424-430
+  s_c10287bc43b86a::t_b5562ce025e16c 41-45,47
+  s_c10287bc43b86a::t_57e761f59e2561 46
+  s_c10287bc43b86a::t_09a119706cd2f9 419-420,423
+  s_c10287bc43b86a::t_14fb065feacc6b 114-118,122-125,127-129,131,133-134,136-181,184
+Cargo.toml
+  s_c10287bc43b86a::t_62eece0a48a916 7-9
+src/error.rs
+  s_c10287bc43b86a::t_5661a7a2066786 30,42-58
+  s_c10287bc43b86a::t_27117a881154e2 16-17
+src/system.rs
+  s_c10287bc43b86a::t_8ef9119f9c362b 60-64
+  s_c10287bc43b86a::t_b44a1bfe1bc506 74,89-90,92-117
+  s_c10287bc43b86a::t_29b4723a535c05 76
+  s_c10287bc43b86a::t_1f1c60f8ec6cf6 16
+  s_c10287bc43b86a::t_c8d34c784cbfe1 146-163
+src/x11.rs
+  s_c10287bc43b86a::t_9fedb1c3ecac9f 203,211,220,235
+  s_c10287bc43b86a::t_59defbe2c478ce 136-137,251-259,299-305,317-321
+  s_c10287bc43b86a::t_9562ca331a76f7 1-135,138-202,204-210,212-219,221-234,236-250,260-298,306-316,322-337
+src/content.rs
+  s_c10287bc43b86a::t_513539b48b802a 97-132
+  s_c10287bc43b86a::t_fe12e8a87f7cfa 140-167
+src/main.rs
+  s_c10287bc43b86a::t_d58f3022823d3a 14
+README.md
+  s_c10287bc43b86a::t_7d24f649ece8ea 55-57,59-63,65-68,71-77
+  s_c10287bc43b86a::t_303f2792d19a57 158
+  s_c10287bc43b86a::t_83a1e164261ad9 23-25
+  s_c10287bc43b86a::t_22ba0609b80bac 47,50-52,58,64,69-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.7",
+  "base_commit_sha": "edd8d14c778889530e9ab6146c5ab446310635e6",
+  "prompts": {},
+  "sessions": {
+    "s_c10287bc43b86a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4716b3a-4794-41b4-8bb2-6bbd1747da5a",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Mamunur Rahamn Mamun <mdmmn378@gmail.com>"
+    }
+  }
+}
