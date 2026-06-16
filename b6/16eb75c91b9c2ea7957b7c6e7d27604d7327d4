@@ -1,0 +1,28 @@
+README.md
+  s_c10287bc43b86a::t_b91d69ed93e3dc 54-72
+  s_c10287bc43b86a::t_1fe4edef26984b 132
+src/completions.rs
+  s_c10287bc43b86a::t_74762ee3292060 1-144
+src/cli.rs
+  s_c10287bc43b86a::t_9699f3730a5c40 326
+  s_c10287bc43b86a::t_847fbb2d41c3bb 47
+  s_c10287bc43b86a::t_b8c9f0bc03db78 195-203
+src/main.rs
+  s_c10287bc43b86a::t_e101c6d7f268e1 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.7",
+  "base_commit_sha": "b616eb75c91b9c2ea7957b7c6e7d27604d7327d4",
+  "prompts": {},
+  "sessions": {
+    "s_c10287bc43b86a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4716b3a-4794-41b4-8bb2-6bbd1747da5a",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Mamunur Rahamn Mamun <mdmmn378@gmail.com>"
+    }
+  }
+}
