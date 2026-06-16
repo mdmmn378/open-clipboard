@@ -13,7 +13,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 
 /// Which helper tool drives the system selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +57,11 @@ impl SystemClipboard {
         None
     }
 
+    /// Is this an X11 session? (Enables the native multi-target file owner.)
+    pub fn is_x11(&self) -> bool {
+        matches!(self.tool, Tool::Xclip | Tool::Xsel)
+    }
+
     /// Human-readable name of the active tool (for diagnostics).
     pub fn tool_name(&self) -> &'static str {
         match self.tool {
@@ -66,9 +71,9 @@ impl SystemClipboard {
         }
     }
 
-    /// Write `data` to the system clipboard selection.
+    /// Write plain text `data` to the system clipboard selection.
     pub fn set(&self, data: &[u8]) -> Result<()> {
-        let mut cmd = match self.tool {
+        let cmd = match self.tool {
             Tool::WlClipboard => Command::new("wl-copy"),
             Tool::Xclip => {
                 let mut c = Command::new("xclip");
@@ -81,21 +86,35 @@ impl SystemClipboard {
                 c
             }
         };
+        spawn_and_feed(cmd, data)
+    }
 
-        // The helpers daemonize to own the selection; silence their fds so they
-        // don't write to our stdout/stderr after we exit.
-        let mut child = cmd
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-
-        // Write the payload, then drop the handle to deliver EOF.
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(data)?;
-        }
-        child.wait()?;
-        Ok(())
+    /// Write `data` to the clipboard advertised under a specific MIME target
+    /// (e.g. `image/png` so a browser can paste it as an image, or
+    /// `text/uri-list` so a file manager can paste a file reference).
+    ///
+    /// `xsel` cannot advertise typed targets, so this is unsupported there.
+    pub fn set_target(&self, mime: &str, data: &[u8]) -> Result<()> {
+        let cmd = match self.tool {
+            Tool::WlClipboard => {
+                let mut c = Command::new("wl-copy");
+                c.arg("--type").arg(mime);
+                c
+            }
+            Tool::Xclip => {
+                let mut c = Command::new("xclip");
+                c.args(["-selection", "clipboard", "-t", mime]);
+                c
+            }
+            Tool::Xsel => {
+                return Err(Error::Usage(
+                    "xsel can't copy typed content like images or files; \
+                     install xclip or wl-clipboard"
+                        .into(),
+                ));
+            }
+        };
+        spawn_and_feed(cmd, data)
     }
 
     /// Read the current system clipboard selection.
@@ -122,6 +141,24 @@ impl SystemClipboard {
     pub fn clear(&self) -> Result<()> {
         self.set(b"")
     }
+}
+
+/// Spawn a clipboard helper and feed it `data` on stdin.
+///
+/// The helpers daemonize to own the selection; we silence their fds so they
+/// don't write to our stdout/stderr after we exit, then drop the stdin handle
+/// to deliver EOF before waiting for the (quick) fork to background.
+fn spawn_and_feed(mut cmd: Command, data: &[u8]) -> Result<()> {
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(data)?;
+    }
+    child.wait()?;
+    Ok(())
 }
 
 fn env_nonempty(key: &str) -> Option<String> {

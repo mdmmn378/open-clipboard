@@ -4,3 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+# Pure-Rust X11 bindings (no C toolchain needed) used to own the CLIPBOARD
+# selection and serve several MIME targets at once for file/image copying.
+x11rb = "0.13"

@@ -38,6 +38,13 @@ fn dispatch(ctx: &Context, args: Vec<String>) -> Result<i32> {
     let rest: Vec<String> = args.collect();
 
     match command.as_str() {
+        // Hidden helper: become the background X11 selection owner. Reads a
+        // serialized Payload from stdin (see x11::spawn_owner).
+        "__own" => {
+            let payload = crate::x11::Payload::read_from(&mut std::io::stdin().lock())?;
+            crate::x11::own_clipboard(payload)?;
+            Ok(0)
+        }
         "copy" | "c" | "in" => cmd_copy(ctx, rest),
         "paste" | "p" | "out" | "get" => cmd_paste(ctx, rest),
         "list" | "ls" | "history" | "l" => cmd_list(&ctx.backend, rest),
@@ -87,12 +94,9 @@ fn cmd_copy(ctx: &Context, args: Vec<String>) -> Result<i32> {
         }
     };
 
-    // Mirror text into the live system clipboard so other apps can paste it.
-    // File-list entries aren't pushed (the system file-copy MIME targets aren't
-    // handled yet); they still live in history.
-    if item.kind == ClipKind::Text
-        && let Some(sys) = &ctx.system
-        && let Err(e) = sys.set(&item.payload)
+    // Mirror onto the live system clipboard so other apps can paste it.
+    if let Some(sys) = &ctx.system
+        && let Err(e) = mirror_to_system(sys, &item)
     {
         eprintln!(
             "{NAME}: warning: could not set system clipboard ({}): {e}",
@@ -102,6 +106,82 @@ fn cmd_copy(ctx: &Context, args: Vec<String>) -> Result<i32> {
 
     ctx.backend.store(item)?;
     Ok(0)
+}
+
+/// Push an item onto the live system selection with the right MIME targets.
+///
+/// - Text → plain selection (pasteable everywhere).
+/// - Files on X11 → a native multi-target owner so the *same* copy works in the
+///   file manager (`x-special/gnome-copied-files`), other managers
+///   (`text/uri-list`), browser image paste (`image/png`) and text fields
+///   (`text/plain` content) at once.
+/// - Files on Wayland → best-effort single `text/uri-list` target.
+fn mirror_to_system(sys: &SystemClipboard, item: &ClipItem) -> Result<()> {
+    match item.kind {
+        ClipKind::Text => sys.set(&item.payload),
+        ClipKind::Files if sys.is_x11() => {
+            let payload = build_file_payload(&item.paths())?;
+            crate::x11::spawn_owner(&payload)
+        }
+        ClipKind::Files => {
+            // Wayland fallback: one URI-list target (wl-copy is single-target).
+            let uri_list = item
+                .paths()
+                .iter()
+                .map(|p| file_uri(p))
+                .collect::<Vec<_>>()
+                .join("\r\n")
+                + "\r\n";
+            sys.set_target("text/uri-list", uri_list.as_bytes())
+        }
+    }
+}
+
+/// Build the multi-target clipboard payload for one or more files.
+fn build_file_payload(paths: &[String]) -> Result<crate::x11::Payload> {
+    let uris: Vec<String> = paths.iter().map(|p| file_uri(p)).collect();
+
+    let mut payload = crate::x11::Payload::new();
+    // File-manager paste (GNOME/Nautilus) and the generic URI list.
+    payload.add(
+        "x-special/gnome-copied-files",
+        format!("copy\n{}", uris.join("\n")).into_bytes(),
+    );
+    payload.add("text/uri-list", (uris.join("\r\n") + "\r\n").into_bytes());
+
+    // For a single file, also expose its content so apps that read data (not a
+    // file reference) get something useful.
+    if let [only] = paths {
+        let mime = crate::content::guess_mime(only);
+        let bytes = std::fs::read(only)?;
+        if crate::content::is_image(mime) {
+            // Browsers/editors paste this as the actual image.
+            payload.add(mime, bytes);
+        } else if mime.starts_with("text/") {
+            // Browsers/editors paste the text content into a field.
+            payload.add("text/plain;charset=utf-8", bytes.clone());
+            payload.add("UTF8_STRING", bytes.clone());
+            payload.add("STRING", bytes.clone());
+            payload.add("text/plain", bytes);
+        } else {
+            payload.add(mime, bytes);
+        }
+    }
+    Ok(payload)
+}
+
+/// Percent-encode an absolute path into a `file://` URI.
+fn file_uri(path: &str) -> String {
+    let mut uri = String::from("file://");
+    for &b in path.as_bytes() {
+        match b {
+            b'/' | b'-' | b'_' | b'.' | b'~' | b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' => {
+                uri.push(b as char)
+            }
+            _ => uri.push_str(&format!("%{b:02X}")),
+        }
+    }
+    uri
 }
 
 /// `paste [--index N]` — write the entry to stdout. Empty clipboard => exit 1.
@@ -336,8 +416,18 @@ EXAMPLES:
     echo \"piped text\" | {NAME} copy
     {NAME} paste
     {NAME} paste --index 2
-    {NAME} copy --type files ./report.pdf ./notes.txt
+    {NAME} copy --type files ./photo.png        # paste the image into a browser chat
+    {NAME} copy --type files ./report.pdf       # file reference (file managers, etc.)
     {NAME} list
+
+FILES & IMAGES:
+    `copy --type files` puts a file on the system clipboard. On X11 a background
+    owner serves every representation at once, so a single copy works in:
+      - the file manager (Nautilus etc.)  -> pastes the actual file
+      - a browser/editor, for an image    -> pastes the picture
+      - a text field, for a text file     -> pastes the file's contents
+    Pasting a non-image file into a browser still only yields the path — that is
+    a browser limitation, not the tool's.
 
 STORAGE:
     History is stored under (first that is set):

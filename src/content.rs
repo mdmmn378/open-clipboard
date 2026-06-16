@@ -94,10 +94,74 @@ impl ClipItem {
     }
 }
 
+/// Guess a file's MIME type from its extension.
+///
+/// Used to decide how to place a file on the system clipboard: images are
+/// copied as raw bytes (so browsers paste them), everything else falls back to
+/// a `text/uri-list` reference. Unknown extensions map to a generic binary type.
+pub fn guess_mime(path: &str) -> &'static str {
+    let ext = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "txt" | "text" | "log" | "md" => "text/plain",
+        "html" | "htm" => "text/html",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "zip" => "application/zip",
+        "gz" | "tgz" => "application/gzip",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Is this MIME type a raster image the system clipboard can serve to browsers?
+pub fn is_image(mime: &str) -> bool {
+    mime.starts_with("image/") && mime != "image/svg+xml"
+}
+
 /// Current time in unix seconds (saturating to 0 before the epoch).
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mime_guessing() {
+        assert_eq!(guess_mime("/a/b/photo.PNG"), "image/png");
+        assert_eq!(guess_mime("shot.jpeg"), "image/jpeg");
+        assert_eq!(guess_mime("doc.pdf"), "application/pdf");
+        assert_eq!(guess_mime("notes"), "application/octet-stream");
+    }
+
+    #[test]
+    fn image_detection() {
+        assert!(is_image("image/png"));
+        assert!(is_image(guess_mime("a.gif")));
+        assert!(!is_image("application/pdf"));
+        assert!(!is_image("image/svg+xml")); // not a raster image
+    }
+
+    #[test]
+    fn files_paths_roundtrip() {
+        let item = ClipItem::files(&["/x/a".into(), "/x/b".into()]);
+        assert_eq!(item.kind, ClipKind::Files);
+        assert_eq!(item.paths(), vec!["/x/a".to_string(), "/x/b".to_string()]);
+    }
 }

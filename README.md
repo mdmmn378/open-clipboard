@@ -20,7 +20,9 @@ Error: Can't open display: (null)
   "Can't open display".
 
 Either way you also get a searchable **history** that the raw X11/Wayland
-selection doesn't provide. The tool itself has **no external Rust dependencies**.
+selection doesn't provide. The only dependency is the pure-Rust
+[`x11rb`](https://crates.io/crates/x11rb) crate (no C toolchain required), used
+to serve rich file/image clipboard targets on X11.
 
 ## Install
 
@@ -42,12 +44,37 @@ open-clipboard clear                     # drop everything
 open-clipboard path                      # print the storage directory
 ```
 
-### File references (early support)
+### Files and images
 
 ```sh
-open-clipboard copy --type files ./report.pdf ./notes.txt
-open-clipboard paste     # prints the absolute paths, one per line
+open-clipboard copy --type files ./photo.png    # copy an image
+open-clipboard copy --type files ./report.pdf   # copy a file reference
+open-clipboard paste                            # prints the stored path(s)
 ```
+
+On an **X11** session, `copy --type files` spawns a tiny background process that
+*owns* the clipboard and serves **every representation at once**, so a single
+copy works everywhere:
+
+| Where you paste                | Target served                  | Result                          |
+| ------------------------------ | ------------------------------ | ------------------------------- |
+| File manager (Nautilus, …)     | `x-special/gnome-copied-files`, `text/uri-list` | pastes the **actual file** |
+| Browser / editor — **image**   | `image/png`, `image/jpeg`, …   | pastes the **picture**          |
+| Text field — **text file**     | `text/plain` (+ UTF8\_STRING)  | pastes the file's **contents**  |
+
+Large files (e.g. images) are transferred via the X11 `INCR` protocol, so size
+isn't a limit. The owner exits automatically as soon as anything else takes the
+clipboard.
+
+> **Browser note:** pasting an *image* into a web chat (Slack, Discord, Gmail,
+> ChatGPT, …) works because browsers read image bytes off the clipboard. Pasting
+> an *arbitrary* file (PDF, zip) into a browser chat still won't attach it — web
+> inputs only receive the path/text. That's a browser limitation no CLI can work
+> around; native apps and file managers do accept the file reference.
+>
+> On **Wayland** the multi-target owner isn't implemented yet; file copies fall
+> back to a single `text/uri-list` target via `wl-copy`. Images via `--type
+> files` still work on X11; install `xclip`/`wl-clipboard` for system access.
 
 Paths are validated and canonicalized to absolute form when copied.
 
@@ -128,6 +155,7 @@ touching the CLI:
 | `src/backend/mod.rs`  | `ClipboardBackend` trait — the storage seam               |
 | `src/backend/file.rs` | File-backed implementation (headless-safe)                |
 | `src/system.rs`       | X11/Wayland bridge (wl-copy/xclip/xsel), display-gated     |
+| `src/x11.rs`          | Native X11 selection owner serving many MIME targets at once |
 | `src/cli.rs`          | Argument parsing + command dispatch                       |
 | `src/completions.rs`  | Hand-written bash/zsh/fish completion scripts             |
 | `src/error.rs`        | Shared error type                                         |
