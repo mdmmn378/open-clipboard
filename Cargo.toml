@@ -2,8 +2,21 @@
 name = "open-clipboard"
 version = "0.1.0"
 edition = "2024"
+description = "A headless-friendly clipboard tool for Linux: history, system-clipboard integration, and multi-target file/image copy."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mdmmn378/open-clipboard"
+readme = "README.md"
+keywords = ["clipboard", "cli", "x11", "headless", "wayland"]
+categories = ["command-line-utilities"]
+rust-version = "1.85"
 
 [dependencies]
 # Pure-Rust X11 bindings (no C toolchain needed) used to own the CLIPBOARD
 # selection and serve several MIME targets at once for file/image copying.
 x11rb = "0.13"
+
+# Small, stripped, optimized binaries for releases.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

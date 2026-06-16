@@ -1,0 +1,55 @@
+name: Release
+
+# Cut a release by pushing a tag like `v0.1.0`.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*" # pre-releases: v1.2.3-rc1
+
+permissions:
+  contents: write # needed to create the release and upload assets
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # 1. Create the GitHub Release for the tag (notes auto-generated from commits).
+  create-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/create-gh-release-action@v1
+        with:
+          # Pre-release if the tag has a suffix (e.g. -rc1).
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 2. Build a static-ish binary per target and attach it to the release.
+  upload-assets:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+          - target: x86_64-unknown-linux-musl # fully static, runs anywhere
+          - target: aarch64-unknown-linux-gnu
+          - target: aarch64-unknown-linux-musl
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and upload
+        uses: taiki-e/upload-rust-binary-action@v1
+        with:
+          bin: open-clipboard
+          target: ${{ matrix.target }}
+          # Archive name => open-clipboard-v0.1.0-x86_64-unknown-linux-musl.tar.gz
+          archive: $bin-$tag-$target
+          tar: unix
+          checksum: sha256 # also uploads a .sha256 next to each archive
+          include: README.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

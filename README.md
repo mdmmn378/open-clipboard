@@ -26,6 +26,19 @@ to serve rich file/image clipboard targets on X11.
 
 ## Install
 
+**Prebuilt binary (Linux x86_64 / aarch64):**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mdmmn378/open-clipboard/main/install.sh | sh
+```
+
+This downloads the latest statically-linked (musl) release into `~/.local/bin`.
+Override with `OC_VERSION=v0.1.0`, `OC_BINDIR=/usr/local/bin`, or
+`OC_REPO=owner/repo`. For system-clipboard support, also install `xclip` (X11)
+or `wl-clipboard` (Wayland).
+
+**From source:**
+
 ```sh
 cargo build --release
 # binary at target/release/open-clipboard
@@ -171,3 +184,29 @@ backend-agnostic.
 ```sh
 cargo test
 ```
+
+## Releasing
+
+CI (`.github/workflows/ci.yml`) runs fmt + clippy + tests on every push/PR.
+Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`, which builds
+binaries for four Linux targets (x86_64 / aarch64 × gnu / musl), attaches
+`.tar.gz` archives + `.sha256` checksums to a GitHub Release, and the install
+script serves them.
+
+To cut a release locally:
+
+```sh
+# 0. make sure everything is green
+cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+# 1. bump the version in Cargo.toml (e.g. 0.1.0 -> 0.2.0), then refresh the lockfile
+cargo build --release        # updates Cargo.lock with the new version
+
+# 2. commit the version bump
+git commit -am "release: v0.2.0"
+
+# 3. tag and push (the tag is what triggers the release workflow)
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin main --follow-tags
+```
+
