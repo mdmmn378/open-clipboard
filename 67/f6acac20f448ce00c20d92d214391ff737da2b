@@ -1,0 +1,23 @@
+Cargo.toml
+  s_c10287bc43b86a::t_a894cc04e843ec 17-22
+  s_c10287bc43b86a::t_45823dee133c6d 5-11
+README.md
+  s_c10287bc43b86a::t_e5af842ea1f0be 29-41
+  s_c10287bc43b86a::t_06f07511ffa41e 187-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.7",
+  "base_commit_sha": "67f6acac20f448ce00c20d92d214391ff737da2b",
+  "prompts": {},
+  "sessions": {
+    "s_c10287bc43b86a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4716b3a-4794-41b4-8bb2-6bbd1747da5a",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Mamunur Rahamn Mamun <mdmmn378@gmail.com>"
+    }
+  }
+}
