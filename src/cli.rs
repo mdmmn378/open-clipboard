@@ -10,28 +10,39 @@ use crate::backend::ClipboardBackend;
 use crate::backend::file::FileBackend;
 use crate::content::{ClipItem, ClipKind, now};
 use crate::error::{Error, Result};
+use crate::system::SystemClipboard;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const NAME: &str = env!("CARGO_PKG_NAME");
 
-/// Entry point used by `main`. Returns a process exit code.
-pub fn run(args: Vec<String>) -> Result<i32> {
-    let backend = FileBackend::at_default_location()?;
-    dispatch(&backend, args)
+/// Everything a command needs: the always-on history store plus an optional
+/// live system clipboard (present only on a graphical session).
+struct Context {
+    backend: FileBackend,
+    system: Option<SystemClipboard>,
 }
 
-/// Dispatch parsed args against a backend (separated out for testability).
-fn dispatch(backend: &dyn ClipboardBackend, args: Vec<String>) -> Result<i32> {
+/// Entry point used by `main`. Returns a process exit code.
+pub fn run(args: Vec<String>) -> Result<i32> {
+    let ctx = Context {
+        backend: FileBackend::at_default_location()?,
+        system: SystemClipboard::detect(),
+    };
+    dispatch(&ctx, args)
+}
+
+/// Dispatch parsed args against a context (separated out for testability).
+fn dispatch(ctx: &Context, args: Vec<String>) -> Result<i32> {
     let mut args = args.into_iter();
     let command = args.next().unwrap_or_else(|| "help".to_string());
     let rest: Vec<String> = args.collect();
 
     match command.as_str() {
-        "copy" | "c" | "in" => cmd_copy(backend, rest),
-        "paste" | "p" | "out" | "get" => cmd_paste(backend, rest),
-        "list" | "ls" | "history" | "l" => cmd_list(backend, rest),
-        "remove" | "rm" | "del" => cmd_remove(backend, rest),
-        "clear" | "wipe" => cmd_clear(backend),
+        "copy" | "c" | "in" => cmd_copy(ctx, rest),
+        "paste" | "p" | "out" | "get" => cmd_paste(ctx, rest),
+        "list" | "ls" | "history" | "l" => cmd_list(&ctx.backend, rest),
+        "remove" | "rm" | "del" => cmd_remove(&ctx.backend, rest),
+        "clear" | "wipe" => cmd_clear(ctx),
         "path" | "where" => cmd_path(),
         "help" | "-h" | "--help" => {
             print!("{}", help_text());
@@ -50,7 +61,8 @@ fn dispatch(backend: &dyn ClipboardBackend, args: Vec<String>) -> Result<i32> {
 /// `copy [--type text|files] [TEXT...]`
 ///
 /// With positional args they become the payload. With no args, stdin is read.
-fn cmd_copy(backend: &dyn ClipboardBackend, args: Vec<String>) -> Result<i32> {
+/// Text is also mirrored into the system selection when a display is present.
+fn cmd_copy(ctx: &Context, args: Vec<String>) -> Result<i32> {
     let (kind, positionals) = take_type_flag(args)?;
 
     let item = match kind {
@@ -74,14 +86,43 @@ fn cmd_copy(backend: &dyn ClipboardBackend, args: Vec<String>) -> Result<i32> {
         }
     };
 
-    backend.store(item)?;
+    // Mirror text into the live system clipboard so other apps can paste it.
+    // File-list entries aren't pushed (the system file-copy MIME targets aren't
+    // handled yet); they still live in history.
+    if item.kind == ClipKind::Text
+        && let Some(sys) = &ctx.system
+        && let Err(e) = sys.set(&item.payload)
+    {
+        eprintln!(
+            "{NAME}: warning: could not set system clipboard ({}): {e}",
+            sys.tool_name()
+        );
+    }
+
+    ctx.backend.store(item)?;
     Ok(0)
 }
 
 /// `paste [--index N]` — write the entry to stdout. Empty clipboard => exit 1.
-fn cmd_paste(backend: &dyn ClipboardBackend, args: Vec<String>) -> Result<i32> {
+///
+/// For the current entry (index 0) on a graphical session, the *live* system
+/// selection is the source of truth, so you get whatever any app last copied.
+/// Older history (index > 0) always comes from the local store.
+fn cmd_paste(ctx: &Context, args: Vec<String>) -> Result<i32> {
     let index = take_index(args)?;
-    match backend.get(index)? {
+
+    if index == 0
+        && let Some(sys) = &ctx.system
+    {
+        let data = sys.get()?;
+        if !data.is_empty() {
+            std::io::stdout().write_all(&data)?;
+            return Ok(0);
+        }
+        // System clipboard empty: fall through to the local store.
+    }
+
+    match ctx.backend.get(index)? {
         Some(item) => {
             std::io::stdout().write_all(&item.payload)?;
             Ok(0)
@@ -123,13 +164,23 @@ fn cmd_remove(backend: &dyn ClipboardBackend, args: Vec<String>) -> Result<i32> 
     if backend.remove(index)? {
         Ok(0)
     } else {
-        Err(Error::NotFound(format!("no clipboard entry at index {index}")))
+        Err(Error::NotFound(format!(
+            "no clipboard entry at index {index}"
+        )))
     }
 }
 
-/// `clear`
-fn cmd_clear(backend: &dyn ClipboardBackend) -> Result<i32> {
-    backend.clear()?;
+/// `clear` — wipe local history and, if present, the system selection.
+fn cmd_clear(ctx: &Context) -> Result<i32> {
+    ctx.backend.clear()?;
+    if let Some(sys) = &ctx.system
+        && let Err(e) = sys.clear()
+    {
+        eprintln!(
+            "{NAME}: warning: could not clear system clipboard ({}): {e}",
+            sys.tool_name()
+        );
+    }
     Ok(0)
 }
 
@@ -245,10 +296,12 @@ fn ago(secs: u64) -> String {
 fn help_text() -> String {
     format!(
         "\
-{NAME} {VERSION} — a headless-friendly, file-backed clipboard.
+{NAME} {VERSION} — a headless-friendly clipboard with history.
 
-Works without any display server (X11/Wayland), so it never fails with
-\"Can't open display\". Safe to use over SSH, in containers, and in CI.
+On a graphical session it mirrors text to (and reads from) the real X11/Wayland
+selection via wl-copy/xclip/xsel, so Ctrl+V in other apps just works. With no
+display it transparently falls back to its local file store, so it never fails
+with \"Can't open display\" — safe over SSH, in containers, and in CI.
 
 USAGE:
     {NAME} <COMMAND> [ARGS]
@@ -276,10 +329,14 @@ EXAMPLES:
     {NAME} list
 
 STORAGE:
-    Entries are stored under (first that is set):
+    History is stored under (first that is set):
       $OPEN_CLIPBOARD_DIR
       $XDG_DATA_HOME/open-clipboard
       $HOME/.local/share/open-clipboard
+
+ENVIRONMENT:
+    OPEN_CLIPBOARD_NO_SYSTEM=1   Ignore the system selection; use the local
+                                 store only (forces headless behaviour).
 "
     )
 }

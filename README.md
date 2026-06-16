@@ -10,9 +10,17 @@ so they fail with:
 Error: Can't open display: (null)
 ```
 
-`open-clipboard` avoids this entirely by storing entries in a plain file under
-your data directory. It has **no external dependencies** and behaves the same
-everywhere — desktop, headless, or CI.
+`open-clipboard` gives you the best of both worlds:
+
+- **On a graphical session** it mirrors text to (and reads from) the real
+  X11/Wayland selection via `wl-copy`/`xclip`/`xsel`, so `Ctrl+V` in other apps
+  works as expected.
+- **Headless** (no `DISPLAY`/`WAYLAND_DISPLAY`, or no helper installed) it
+  transparently falls back to a local file store — so it **never** fails with
+  "Can't open display".
+
+Either way you also get a searchable **history** that the raw X11/Wayland
+selection doesn't provide. The tool itself has **no external Rust dependencies**.
 
 ## Install
 
@@ -54,9 +62,26 @@ This makes it script-friendly:
 open-clipboard paste >/dev/null 2>&1 && echo "clipboard has content"
 ```
 
+## System clipboard integration
+
+When a display is detected, the active selection is used for the *current*
+entry:
+
+- `copy` writes text into the system selection (and records it in history).
+- `paste` (index 0) reads the **live** selection, so you see whatever any app
+  last copied. Older history (`paste --index N`, `N > 0`) comes from the local
+  store.
+- `clear` empties both the local history and the system selection.
+
+Detection order: Wayland (`wl-copy`/`wl-paste`) → X11 (`xclip` → `xsel`).
+File-list entries (`--type files`) are kept in history only and aren't pushed to
+the system selection yet.
+
+Force local-only behaviour (e.g. for tests) with `OPEN_CLIPBOARD_NO_SYSTEM=1`.
+
 ## Storage
 
-Entries live under the first of these that is set:
+History lives under the first of these that is set:
 
 1. `$OPEN_CLIPBOARD_DIR`
 2. `$XDG_DATA_HOME/open-clipboard`
@@ -83,6 +108,7 @@ touching the CLI:
 | `src/content.rs`      | `ClipItem` + `ClipKind` — the content model (extend here) |
 | `src/backend/mod.rs`  | `ClipboardBackend` trait — the storage seam               |
 | `src/backend/file.rs` | File-backed implementation (headless-safe)                |
+| `src/system.rs`       | X11/Wayland bridge (wl-copy/xclip/xsel), display-gated     |
 | `src/cli.rs`          | Argument parsing + command dispatch                       |
 | `src/error.rs`        | Shared error type                                         |
 

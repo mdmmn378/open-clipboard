@@ -95,11 +95,7 @@ impl FileBackend {
 impl ClipboardBackend for FileBackend {
     fn store(&self, item: ClipItem) -> Result<()> {
         self.ensure_dir()?;
-        let next_seq = self
-            .entries()?
-            .last()
-            .map(|(seq, _)| seq + 1)
-            .unwrap_or(1);
+        let next_seq = self.entries()?.last().map(|(seq, _)| seq + 1).unwrap_or(1);
 
         let final_path = self.history_dir.join(format!("{next_seq:020}.clip"));
         // Write to a temp file then rename for an atomic publish.
